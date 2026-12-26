@@ -1,0 +1,54 @@
+name: Assemble Uddhava Sandesh
+
+on:
+  push:
+    paths:
+      - ".github/workflows/assemble-uddhava.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Download HappyWan clips
+        env:
+          CLIP1: "https://v3b.fal.media/files/b/0ab7da51/mvYFgfV7wrk_stF4psKq6_2ea848f15aa9417fb9cd044a96cd7e11.mp4"
+          CLIP2: "https://v3b.fal.media/files/b/0ab7da6a/ij399Bq_AlwrthXN7gmCT_6c29d90308c343db9d09805c66b8dd98.mp4"
+          CLIP3: "https://v3b.fal.media/files/b/0ab7da85/9WW5MAGDcNTL3-hsMnVNx_3b149dc822654ca8bc0c2f27b45c23d6.mp4"
+          CLIP4: "https://v3b.fal.media/files/b/0ab7da86/iKhMus_bPIDVHu-EWmUVZ_fc5cba195621444eaf00e5f14dcfba46.mp4"
+          CLIP5: "https://v3b.fal.media/files/b/0ab7da85/E76JVIFMuHOKMuYNUa-og_5ac184aae63e4285917920b89ca24ff3.mp4"
+          CLIP6: "https://v3b.fal.media/files/b/0ab7da86/ONTRgoL0948o3MRrCVHm5_68d02a87929a4c15a5e16713a616afdc.mp4"
+          CLIP7: "https://v3b.fal.media/files/b/0ab7da84/eR8l0wPvNSDSsU1L-UfX3_369ffe5ed4924c26a30f954387237a48.mp4"
+          CLIP8: "https://v3b.fal.media/files/b/0ab7da87/rjHORKD1_RSTwKokcaFXd_3b5995fdd9b14e869c99904e414eb362.mp4"
+        run: |
+          set -euo pipefail
+          mkdir -p clips
+          for i in {1..8}; do
+            url_var="CLIP${i}"
+            url="${!url_var}"
+            printf -v filename "clip%02d.mp4" "$i"
+            curl --fail --location --retry 3 --retry-delay 2 "$url" --output "clips/$filename"
+            test -s "clips/$filename"
+          done
+
+      - name: Concatenate and normalize
+        run: |
+          set -euo pipefail
+          for f in clips/clip*.mp4; do printf "file '%s'\\n" "$GITHUB_WORKSPACE/$f"; done > clips/concat.txt
+          ffmpeg -y -hide_banner -loglevel error -f concat -safe 0 -i clips/concat.txt -an -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -r 24 -movflags +faststart uddhava-sandesh-40s-720p.mp4
+          test -s uddhava-sandesh-40s-720p.mp4
+          ffprobe -v error -show_entries format=duration:stream=width,height,r_frame_rate,codec_name -of default=noprint_wrappers=1 uddhava-sandesh-40s-720p.mp4
+
+      - name: Upload final video
+        uses: actions/upload-artifact@v4
+        with:
+          name: uddhava-sandesh-40s-720p
+          path: uddhava-sandesh-40s-720p.mp4
+          if-no-files-found: error
+          retention-days: 7

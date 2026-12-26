@@ -1,0 +1,71 @@
+name: Assemble Krishna–Brahma Film
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    name: Join seven HappyWan clips
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+
+      - name: Download clips in storyboard order
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          curl --fail --location --retry 5 --retry-all-errors --output work/clip-01.mp4 'https://v3b.fal.media/files/b/0ab76aa0/iM_nAN03ncmJks1SG8iqh_2Opbml2v.mp4'
+          curl --fail --location --retry 5 --retry-all-errors --output work/clip-02.mp4 'https://v3b.fal.media/files/b/0ab76b18/NAolNC8ppIvkV87WUyseq_KDQeh2OV.mp4'
+          curl --fail --location --retry 5 --retry-all-errors --output work/clip-03.mp4 'https://v3b.fal.media/files/b/0ab76b19/Ia8mFn7R92QSDSumukT-p_qFTsnsoq.mp4'
+          curl --fail --location --retry 5 --retry-all-errors --output work/clip-04.mp4 'https://v3b.fal.media/files/b/0ab76b19/MEzujHR4ZPDRADHuEk95K_VIgkoVDd.mp4'
+          curl --fail --location --retry 5 --retry-all-errors --output work/clip-05.mp4 'https://v3b.fal.media/files/b/0ab76b19/L_qFykBz_rua2tBL4ZzvG_FM6Le3M2.mp4'
+          curl --fail --location --retry 5 --retry-all-errors --output work/clip-06.mp4 'https://v3b.fal.media/files/b/0ab76a9d/BS9BHjJDWJbQRaIiT9b5g_Iaiwe2jR.mp4'
+          curl --fail --location --retry 5 --retry-all-errors --output work/clip-07.mp4 'https://v3b.fal.media/files/b/0ab76a9d/p6UjuJ2A1H00HdEZz1q63_fRuJyRtW.mp4'
+
+          for clip in work/clip-*.mp4; do
+            test -s "$clip"
+            echo "== $clip =="
+            ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration -of default=noprint_wrappers=1 "$clip"
+          done
+
+      - name: Create concat list
+        run: |
+          for i in 01 02 03 04 05 06 07; do
+            printf "file '%s'\n" "$PWD/work/clip-${i}.mp4"
+          done > work/concat.txt
+          cat work/concat.txt
+
+      - name: Join and normalize to 720p vertical H.264
+        run: |
+          ffmpeg -hide_banner -y \
+            -f concat -safe 0 -i work/concat.txt \
+            -map 0:v:0 -an \
+            -vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p" \
+            -c:v libx264 -preset veryfast -crf 18 \
+            -movflags +faststart \
+            krishna-brahma-illusion-720p.mp4
+
+      - name: Verify final video
+        run: |
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of json krishna-brahma-illusion-720p.mp4
+          test "$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 krishna-brahma-illusion-720p.mp4)" = "720"
+          test "$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 krishna-brahma-illusion-720p.mp4)" = "1280"
+
+      - name: Upload finished film as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krishna-brahma-illusion-720p
+          path: krishna-brahma-illusion-720p.mp4
+          if-no-files-found: error
+          retention-days: 1

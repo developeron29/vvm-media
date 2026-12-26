@@ -1,0 +1,50 @@
+name: Assemble Sudama Krishna Friendship Film
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/assemble-sudama.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download eight HappyWan Prime clips
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p clips
+          curl -fL --retry 3 -o clips/01.mp4 "https://v3b.fal.media/files/b/0ab7b9f0/DcN-AGpCZeEv-ZqzDA4Qn_dZYszFUK.mp4"
+          curl -fL --retry 3 -o clips/02.mp4 "https://v3b.fal.media/files/b/0ab7ba0b/C6LfmYRxfp7d2Ssb10cUw_DjOXxMVS.mp4"
+          curl -fL --retry 3 -o clips/03.mp4 "https://v3b.fal.media/files/b/0ab7ba1c/GQ3bVbeitWPoQQ1ZEuoFu_93dKm53S.mp4"
+          curl -fL --retry 3 -o clips/04.mp4 "https://v3b.fal.media/files/b/0ab7ba2b/vFiU3rtaw_ioiaLxT3WGn_t4mYYEwW.mp4"
+          curl -fL --retry 3 -o clips/05.mp4 "https://v3b.fal.media/files/b/0ab7ba38/Nx5kYyhTuzIyYUkHDWAWa_ixTDUYLn.mp4"
+          curl -fL --retry 3 -o clips/06.mp4 "https://v3b.fal.media/files/b/0ab7ba47/_z3ePCUhhqNMze3JcuzVV_BFHGda0G.mp4"
+          curl -fL --retry 3 -o clips/07.mp4 "https://v3b.fal.media/files/b/0ab7ba59/qgAGbPRt3M99lRNE6ZCLq_qKYUYJ7N.mp4"
+          curl -fL --retry 3 -o clips/08.mp4 "https://v3b.fal.media/files/b/0ab7ba6a/l47nrpmymyjD8B7OLnGAY_uxnZkDuR.mp4"
+          for f in clips/*.mp4; do test -s "$f"; done
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Concatenate to exactly 40 seconds, silent 720p portrait
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf "file '%s'\\n" "$PWD/clips/01.mp4" "$PWD/clips/02.mp4" "$PWD/clips/03.mp4" "$PWD/clips/04.mp4" "$PWD/clips/05.mp4" "$PWD/clips/06.mp4" "$PWD/clips/07.mp4" "$PWD/clips/08.mp4" > concat.txt
+          ffmpeg -hide_banner -y -fflags +genpts -f concat -safe 0 -i concat.txt -t 40 -vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,fps=24,setsar=1,format=yuv420p" -an -c:v libx264 -preset medium -crf 18 -movflags +faststart sudama-krishna-friendship-40s-720p.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of json sudama-krishna-friendship-40s-720p.mp4
+
+      - name: Upload final film (1-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sudama-krishna-friendship-40s-720p
+          path: sudama-krishna-friendship-40s-720p.mp4
+          retention-days: 1

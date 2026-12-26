@@ -1,0 +1,52 @@
+name: Assemble Govardhan Leela Film
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/assemble-govardhan.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download six HappyWan clips
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p clips
+          curl -L --fail --retry 3 -o clips/01.mp4 "https://v3b.fal.media/files/b/0ab795cd/9QuqdrwcP6n36xt2Sw4hW_5VAjmGzT.mp4"
+          curl -L --fail --retry 3 -o clips/02.mp4 "https://v3b.fal.media/files/b/0ab795f4/SBSpl1UhXgkPy_ggnHz_N_QIYjaSev.mp4"
+          curl -L --fail --retry 3 -o clips/03.mp4 "https://v3b.fal.media/files/b/0ab79613/NY6LuSeVkOSODOuclvJJs_97WCKLKt.mp4"
+          curl -L --fail --retry 3 -o clips/04.mp4 "https://v3b.fal.media/files/b/0ab79631/dMlraYCXMtwJrRHCjy426_SIegezkx.mp4"
+          curl -L --fail --retry 3 -o clips/05.mp4 "https://v3b.fal.media/files/b/0ab7964d/mJ6ySx0x0apdOVScwUwt6_cShMEicy.mp4"
+          curl -L --fail --retry 3 -o clips/06.mp4 "https://v3b.fal.media/files/b/0ab79666/rFdsxDo8XqJECrxXP6JSH_Cx3mpdch.mp4"
+          for f in clips/*.mp4; do test -s "$f"; done
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Concatenate and normalize to silent 720p portrait MP4
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf "file '%s'\n" "$PWD/clips/01.mp4" "$PWD/clips/02.mp4" "$PWD/clips/03.mp4" "$PWD/clips/04.mp4" "$PWD/clips/05.mp4" "$PWD/clips/06.mp4" > concat.txt
+          ffmpeg -hide_banner -y -f concat -safe 0 -i concat.txt \
+            -vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,fps=24,format=yuv420p" \
+            -an -c:v libx264 -preset medium -crf 18 -movflags +faststart \
+            govardhan-leela-final-720p.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of json govardhan-leela-final-720p.mp4
+
+      - name: Upload final film (1-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: govardhan-leela-final-720p
+          path: govardhan-leela-final-720p.mp4
+          retention-days: 1
